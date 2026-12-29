@@ -69,13 +69,13 @@ class LiveTvTests(unittest.TestCase):
         self.plex.library = SimpleNamespace(sections=lambda: [])
         return [item.title for item in browser._browse_root(self.server, self.plex).media.items]
 
-    def test_channels_show_number_name_programme_and_logo(self):
+    def test_programme_is_the_title_with_the_channel_under_it(self):
         result = self.browse()
         self.assertEqual(
             [(i.title, i.subtitle, i.media_type) for i in result.media.items],
             [
-                ("2 Brit Com", "Detectorists - Episode 4", "channel"),
-                ("102 Seven", "Film", "channel"),
+                ("Detectorists - Episode 4", "2 Brit Com", "channel"),
+                ("Film", "102 Seven", "channel"),
                 ("112 News", None, "channel"),
             ],
         )
@@ -102,7 +102,10 @@ class LiveTvTests(unittest.TestCase):
         del self.pages[f"/{EPG}/grid"]
         with self.assertLogs(browser._LOG, "WARNING") as logs:
             result = self.browse()
-        self.assertEqual([i.subtitle for i in result.media.items], [None, None, None])
+        self.assertEqual(
+            [(i.title, i.subtitle) for i in result.media.items],
+            [("2 Brit Com", None), ("102 Seven", None), ("112 News", None)],
+        )
         self.assertNotIn("test-token", "".join(logs.output))
 
     def test_only_reads_and_keeps_the_token_out_of_the_url(self):

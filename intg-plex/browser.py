@@ -984,18 +984,21 @@ def _browse_live_tv(server: "PlexServer", plex: PlexApiServer, page: int, limit:
             _LOG.warning("Live TV guide unavailable, listing channels without programmes: %s", ex)
 
     start = (page - 1) * limit
-    children = [
-        _make_item(
-            channel.path,
-            channel.label[:MAX_TEXT],
-            subtitle=(programmes.get((channel.dvr, channel.id)) or "")[:MAX_TEXT] or None,
-            media_class=MediaClass.CHANNEL,
-            media_type=MediaContentType.CHANNEL,
-            can_play=True,
-            thumbnail=_thumb_url(server, channel.thumb),
+    children = []
+    for channel in all_channels[start : start + limit]:
+        # The title is the larger line on the Remote: the programme, or the channel without one.
+        programme = programmes.get((channel.dvr, channel.id))
+        children.append(
+            _make_item(
+                channel.path,
+                (programme or channel.label)[:MAX_TEXT],
+                subtitle=channel.label[:MAX_TEXT] if programme else None,
+                media_class=MediaClass.CHANNEL,
+                media_type=MediaContentType.CHANNEL,
+                can_play=True,
+                thumbnail=_thumb_url(server, channel.thumb),
+            )
         )
-        for channel in all_channels[start : start + limit]
-    ]
     parent = _make_item(
         "live_tv",
         "Live TV",
