@@ -112,7 +112,7 @@ class LiveTvTests(unittest.TestCase):
             self.assertNotIn("/tune", call.args[0])
 
     def test_root_offers_live_tv_only_when_it_is_set_up(self):
-        self.assertIn("Live TV", self.root_titles())
+        self.assertEqual(self.root_titles(), ["On Deck", "Live TV", "Discover", "Playlists"])
         self.pages["/livetv/dvrs"] = {}
         self.assertNotIn("Live TV", self.root_titles())
         del self.pages["/livetv/dvrs"]

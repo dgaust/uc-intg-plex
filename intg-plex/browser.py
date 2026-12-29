@@ -6,13 +6,13 @@ Implements the UC Remote Two media browsing / searching API against a Plex serve
 Browse hierarchy:
   ROOT
   ├─ On Deck                          (media_type="on_deck")
+  ├─ Live TV (if set up)              (media_type="live_tv")
+  │   └─ Channel                      (media_type="channel",        media_id=<channel path>, listed only)
   ├─ Discover                         (media_type="hubs",           media_id="/hubs")
   ├─ Up Next (while playing)          (media_type="hubs",           media_id=<postplay path>)
   │   └─ Hub (a row of items)         (media_type="hub",            media_id=<path>#<hub id>)
   ├─ Playlists                        (media_type="playlists")
   │   └─ Playlist                     (media_type="playlist",       media_id=<rating_key>, can_play=True)
-  ├─ Live TV (if set up)              (media_type="live_tv")
-  │   └─ Channel                      (media_type="channel",        media_id=<channel path>, listed only)
   └─ Libraries                        (media_type="library_root")
      ├─ Movies                         (media_type="movie_library", media_id=<section_key>)
      │   ├─ All Movies                 (media_type="movies",         media_id=<section_key>)
@@ -379,14 +379,26 @@ def _browse_root(server: "PlexServer", plex: PlexApiServer) -> BrowseResults:
             media_type="on_deck",
             can_browse=True,
         ),
+    ]
+    if _has_live_tv(plex):
+        children.append(
+            _make_item(
+                "live_tv",
+                "Live TV",
+                media_class=MediaClass.DIRECTORY,
+                media_type="live_tv",
+                can_browse=True,
+            )
+        )
+    children.append(
         _make_item(
             HOME_HUBS_PATH,
             "Discover",
             media_class=MediaClass.DIRECTORY,
             media_type="hubs",
             can_browse=True,
-        ),
-    ]
+        )
+    )
     # What Plex suggests after the item playing now (next episode, similar titles).
     session = getattr(server, "_session", None)
     rating_key = getattr(session, "ratingKey", None)
@@ -409,16 +421,6 @@ def _browse_root(server: "PlexServer", plex: PlexApiServer) -> BrowseResults:
             can_browse=True,
         )
     )
-    if _has_live_tv(plex):
-        children.append(
-            _make_item(
-                "live_tv",
-                "Live TV",
-                media_class=MediaClass.DIRECTORY,
-                media_type="live_tv",
-                can_browse=True,
-            )
-        )
     for section in sections:
         mt = _SECTION_TYPE_MAP.get(section.type)
         if mt is None:
