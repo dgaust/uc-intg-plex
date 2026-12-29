@@ -122,3 +122,21 @@ These were all under the hood changes to ease future development.
 
 ### Added
 - First release. Control Plex clients on your local network from your Unfolded Circle Remote.
+
+---
+
+## Fork changes (dgaust)
+
+Changes made only in [dgaust/uc-intg-plex](https://github.com/dgaust/uc-intg-plex), on top
+of the upstream releases above. Kept at the end of the file so upstream merges stay clean.
+
+### Added
+- Subtitle and Audio Track commands that step through the playing item's tracks, plus `SUBTITLES_OFF`, `MARK_WATCHED` and `MARK_UNWATCHED` commands. (v1.4.1-dg3; track lists corrected in v1.4.1-dg5)
+- Discover, Up Next, Playlists, Collections and More Like This in the media browser. Playlists can be played whole. (v1.4.1-dg3)
+- Subtitles and Audio track sensors for each player. (v1.4.1-dg6)
+
+### Fixed
+- Retry for a short while when a newly started item isn't in Plex's session list yet, instead of staying on the idle screen. (v1.4.1-dg1)
+- Send media details and artwork again when the player's state changes, so they reappear after the Remote wakes. (v1.4.1-dg1, repeated after a short delay since v1.4.1-dg2)
+- Update Live TV artwork when the programme changes. (v1.4.1-dg4)
+- Items the browser can't open, such as photos, are no longer shown as folders. (v1.4.1-dg3)
