@@ -11,6 +11,8 @@ Browse hierarchy:
   │   └─ Hub (a row of items)         (media_type="hub",            media_id=<path>#<hub id>)
   ├─ Playlists                        (media_type="playlists")
   │   └─ Playlist                     (media_type="playlist",       media_id=<rating_key>, can_play=True)
+  ├─ Live TV (if set up)              (media_type="live_tv")
+  │   └─ Channel                      (media_type="channel",        media_id=<channel path>, listed only)
   └─ Libraries                        (media_type="library_root")
      ├─ Movies                         (media_type="movie_library", media_id=<section_key>)
      │   ├─ All Movies                 (media_type="movies",         media_id=<section_key>)
@@ -51,6 +53,8 @@ from ucapi import (
     SearchResults,
 )
 
+import live_tv
+
 if TYPE_CHECKING:
     from plex import PlexServer
 
@@ -65,6 +69,9 @@ _SECTION_TYPE_MAP = {
 
 # Default page size if not configured
 DEFAULT_PAGE_SIZE = 20
+
+# The Remote's limit for an item's title or subtitle.
+MAX_TEXT = 255
 
 # Where Plex lists its home rows ("hubs"), and what joins a hub's list to its identifier.
 HOME_HUBS_PATH = "/hubs"
@@ -246,6 +253,10 @@ def _browse_sync(
     if media_type in ("playlist", "collection"):
         return _browse_container(server, plex, media_id, page, limit)
 
+    # ── Live TV channels ────────────────────────────────────────────────────
+    if media_type == "live_tv":
+        return _browse_live_tv(server, plex, page, limit)
+
     # ── Library-level views ─────────────────────────────────────────────────
     if media_type in ("movie_library", "show_library", "music_library"):
         return _browse_library(server, plex, media_id, media_type)
@@ -398,6 +409,16 @@ def _browse_root(server: "PlexServer", plex: PlexApiServer) -> BrowseResults:
             can_browse=True,
         )
     )
+    if _has_live_tv(plex):
+        children.append(
+            _make_item(
+                "live_tv",
+                "Live TV",
+                media_class=MediaClass.DIRECTORY,
+                media_type="live_tv",
+                can_browse=True,
+            )
+        )
     for section in sections:
         mt = _SECTION_TYPE_MAP.get(section.type)
         if mt is None:
@@ -932,6 +953,57 @@ def _browse_playlists(server, plex, page: int, limit: int) -> BrowseResults:
         page,
         limit,
         media_type="playlists",
+    )
+
+
+def _has_live_tv(plex: PlexApiServer) -> bool:
+    """Whether to offer Live TV. A failed check only hides it, never the libraries."""
+    try:
+        return bool(live_tv.dvrs(plex))
+    except Exception as ex:
+        _LOG.debug("Live TV unavailable: %s", ex)
+        return False
+
+
+def _browse_live_tv(server: "PlexServer", plex: PlexApiServer, page: int, limit: int) -> BrowseResults:
+    """
+    List the DVR's channels with what is on now.
+
+    Channels can't be picked yet: a channel has no library key, and the player has to tune
+    it itself, which needs support in the Plex app on the TV.
+    """
+    all_channels: list[live_tv.Channel] = []
+    programmes: dict[tuple[str, str], str] = {}
+    for dvr in live_tv.dvrs(plex):
+        all_channels.extend(live_tv.channels(plex, dvr))
+        try:
+            programmes.update({(str(dvr["key"]), key): title for key, title in live_tv.on_now(plex, dvr).items()})
+        except Exception as ex:
+            _LOG.warning("Live TV guide unavailable, listing channels without programmes: %s", ex)
+
+    start = (page - 1) * limit
+    children = [
+        _make_item(
+            channel.path,
+            channel.label[:MAX_TEXT],
+            subtitle=(programmes.get((channel.dvr, channel.id)) or "")[:MAX_TEXT] or None,
+            media_class=MediaClass.CHANNEL,
+            media_type=MediaContentType.CHANNEL,
+            thumbnail=_thumb_url(server, channel.thumb),
+        )
+        for channel in all_channels[start : start + limit]
+    ]
+    parent = _make_item(
+        "live_tv",
+        "Live TV",
+        media_class=MediaClass.DIRECTORY,
+        media_type="live_tv",
+        can_browse=True,
+        children=children,
+    )
+    return BrowseResults(
+        media=parent,
+        pagination=_pagination(len(children), len(all_channels), page, limit),
     )
 
 

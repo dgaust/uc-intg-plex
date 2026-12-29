@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## Unreleased
+
+### Added
+- **Live TV** in media browsing: the channels of the server's DVR, with their logos and what is on now. Shown only when Live TV is set up. Channels are listed only and can't be started from the Remote yet.
+
 ## v1.6.1
 
 ### Changed

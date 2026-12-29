@@ -56,6 +56,9 @@ movie, episode, or track to play on the configured client. The Plex app can be
 idle, but must be open and accept Companion remote control. Initial setup still
 requires active playback to discover the client.
 
+If the server has Live TV set up, **Live TV** lists its channels with what is on
+now. Channels can't be started from the Remote yet.
+
 For the modern Android TV app, Plex's 2027.0.0 Beta 1 notes announce restored
 remote control under **Settings > Advanced > Allow Remote Control**. Availability
 depends on the installed app version. See [client control and troubleshooting](docs/playback.md)
