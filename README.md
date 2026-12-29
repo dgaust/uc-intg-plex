@@ -58,7 +58,7 @@ requires active playback to discover the client.
 
 For the modern Android TV app, Plex's 2027.0.0 Beta 1 notes announce restored
 remote control under **Settings > Advanced > Allow Remote Control**. Availability
-depends on the installed app version. See [client control and troubleshooting](docs/playback.md)
+depends on the installed app version. See [client control and troubleshooting](https://github.com/dgaust/uc-intg-plex/blob/99bc625c784a479408bb80d8ad3135e068e83891/docs/playback.md)
 for the implementation, sources, and hardware validation steps.
 
 ## Secure Plex server connections
@@ -107,6 +107,27 @@ Now playing provides small (60), medium (100), and large (420 pixel) image varia
 the UI, plus a 480 pixel default image. Plex artwork uses its image transcoder with
 aspect ratio preserved; embedded placeholders are resized locally. Browse thumbnails
 use a 480 pixel bounding box.
+
+## Added in this fork
+
+[dgaust/uc-intg-plex](https://github.com/dgaust/uc-intg-plex) adds the following to the
+upstream integration. See the end of the [changelog](CHANGELOG.md#fork-changes-dgaust)
+for the release each one arrived in.
+
+- **Subtitles and audio:** the media player's Subtitle command steps through the playing
+  item's subtitle tracks and then off. Audio Track steps through its audio tracks.
+  `SUBTITLES_OFF` turns subtitles straight off.
+- **Track sensors:** each player gets a Subtitles and an Audio track sensor naming the
+  track in use. Tracks that share a name are numbered.
+- **Watched state:** `MARK_WATCHED` and `MARK_UNWATCHED` act on the item playing now.
+- **More to browse:** Discover (Plex's home rows), Up Next (while a library item is
+  playing), Playlists (open one, or play it whole), Collections in each library, and
+  More Like This under each show.
+- **Now playing fixes:** artwork is sent again after the Remote wakes or playback changes
+  state, items that Plex is slow to list are retried, and Live TV artwork changes with
+  the programme.
+
+Stepping through tracks, the track sensors and watched state don't apply to Live TV.
 
 ## Usage
 The simpliest way to get started is by uploading this integration to your unfolded circle remote. You'll find the option on the integration tab in the web configurator. Simply upload the .tar.gz file attached to the release. This option is nice and doesn't require a separate docker instance to host the package. However, upgrading is a fully manual process. To help with this, a docker image is also provided that allows you to run it externally from the remote and easily upgrade when new versions are released. 
