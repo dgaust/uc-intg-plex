@@ -25,6 +25,9 @@ AIRING_TYPES = "1,4"
 
 _CHANNEL_PATH = re.compile(r"/livetv/dvrs/[0-9]+/channels/(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+")
 
+# An episode the guide has only a number for.
+_NUMBERED_EPISODE = re.compile(r"(?:episode|ep\.?)\s*#?\d+", re.IGNORECASE)
+
 
 @dataclass(frozen=True)
 class Channel:
@@ -71,10 +74,10 @@ def play(client: PlexClient, plex: PlexApiServer, path: str) -> None:
 
 @dataclass(frozen=True)
 class Programme:
-    """What a channel is showing. ``show`` is set only when ``title`` names an episode of it."""
+    """What a channel is showing; ``detail`` is the other half of a series' show and episode."""
 
     title: str
-    show: str | None = None
+    detail: str | None = None
 
 
 def _container(plex: PlexApiServer, path: str, timeout: int, params: dict | None = None) -> dict[str, Any]:
@@ -132,6 +135,7 @@ def on_now(plex: PlexApiServer, dvr: dict[str, Any], now: float | None = None) -
 def _programme(item: dict[str, Any]) -> Programme:
     show, title = item.get("grandparentTitle"), item.get("title") or ""
     if show and title and show != title:
-        return Programme(title, show)
+        # "Episode 67" alone says nothing, so there the show leads.
+        return Programme(show, title) if _NUMBERED_EPISODE.fullmatch(title) else Programme(title, show)
     # A movie, or a show whose episode the guide doesn't name (news, sport).
     return Programme(show or title)

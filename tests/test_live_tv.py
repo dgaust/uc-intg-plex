@@ -89,6 +89,17 @@ class LiveTvTests(unittest.TestCase):
             last = self.browse().media.items[2]
             self.assertEqual((last.title, last.subtitle), ("ABC News", "112 News"))
 
+    def test_show_leads_when_the_episode_only_has_a_number(self):
+        for title, expected in (
+            ("Episode 67", ("Tipping Point", "Episode 67")),
+            ("Ep. 4", ("Tipping Point", "Ep. 4")),
+            ("Episode 4: The Return", ("Episode 4: The Return", "Tipping Point")),
+        ):
+            item = {"title": title, "grandparentTitle": "Tipping Point", "Media": [airing("news", 900, 1100)]}
+            self.pages[f"/{EPG}/grid"] = {"Metadata": [item]}
+            last = self.browse().media.items[2]
+            self.assertEqual((last.title, last.subtitle), expected)
+
     def test_channels_can_be_picked_by_an_id_that_play_accepts(self):
         for item in self.browse().media.items:
             self.assertEqual((item.can_play, item.can_browse), (True, False))

@@ -988,12 +988,12 @@ def _browse_live_tv(server: "PlexServer", plex: PlexApiServer, page: int, limit:
     start = (page - 1) * limit
     children = []
     for channel in all_channels[start : start + limit]:
-        # The title is the larger line on the Remote. A series shows its episode over the
-        # show's name, anything else its own name over the channel's.
+        # The title is the larger line on the Remote. A series shows its episode and
+        # show, anything else its own name over the channel's.
         programme = programmes.get((channel.dvr, channel.id))
         title, subtitle = channel.label, None
         if programme and programme.title:
-            title, subtitle = programme.title, programme.show or channel.label
+            title, subtitle = programme.title, programme.detail or channel.label
         children.append(
             _make_item(
                 channel.path,
