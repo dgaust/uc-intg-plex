@@ -54,6 +54,11 @@ PLAYER_STATE_TIMEOUT = 1.5
 # A playlist moving to its next item reports "stopped" and starts the next one within a
 # second or so; waiting this long before showing the idle image avoids a flash between items.
 IDLE_DELAY_SECONDS = 3.0
+# Plex sends no "stopped" notification when a player stops a Live TV channel, so while one
+# is showing, how often to check that its session is still listed, and how long to wait
+# before checking a missing one again.
+LIVE_CHECK_SECONDS = 5.0
+LIVE_RECHECK_SECONDS = 2.0
 # Plex stream types, as in a part's streams.
 AUDIO_STREAM = 2
 SUBTITLE_STREAM = 3
@@ -117,6 +122,8 @@ class PlexServer(ExternalClientDevice):
         self._active_session_key: str | None = None
         self._session_revision = 0
         self._session_notification: tuple | None = None
+        # The session revision a Live TV check is running for; see _watch_live_session()
+        self._live_watch_revision: int | None = None
         # Names of the subtitle and audio tracks in use, for the track sensors.
         self._track_labels: dict[int, str] = {}
         # The playing item's full track lists: (rating key, part id, {stream type: streams}).
@@ -338,6 +345,7 @@ class PlexServer(ExternalClientDevice):
             # doesn't leave the previous position's old timestamp in place.
             position = getattr(self._session, "viewOffset", 0)
             self._set_media_position(position / 1000 if isinstance(position, (int, float)) else 0)
+            self._start_live_watch(self._session)
         else:
             _LOG.info("[%s] No active session (%.2fs)", self.identifier, elapsed)
             self._attributes[MediaPlayerAttrs.STATE] = MediaStates.OFF
@@ -379,6 +387,52 @@ class PlexServer(ExternalClientDevice):
         if revision == self._session_revision and self._attributes.get(MediaPlayerAttrs.STATE) == MediaStates.OFF:
             self._set_idle_media()
             self.push_update()
+
+    def _start_live_watch(self, session: Any) -> None:
+        """Watch for the end of a Live TV session, unless that is already being done."""
+        if not getattr(session, "live", False) or self._live_watch_revision == self._session_revision:
+            return
+        self._live_watch_revision = self._session_revision
+        self._create_task(self._watch_live_session(self._session_revision))
+
+    async def _watch_live_session(self, revision: int) -> None:
+        """
+        Switch the remote off once the Live TV session it shows has left Plex's list.
+
+        When a player reports that it stopped a library item, Plex notifies us; for a Live TV
+        channel it only drops the session from its list, and the remote would show the channel
+        until its next reconnect. The session has to be missing twice in a row, so a brief gap
+        in the list doesn't blank the remote. A new item, pause or stop changes the revision,
+        which ends this check.
+        """
+        missing = False
+        while True:
+            await asyncio.sleep(LIVE_RECHECK_SECONDS if missing else LIVE_CHECK_SECONDS)
+            if revision != self._session_revision:
+                return
+            try:
+                session = await self.run_blocking(
+                    self.get_session_by_client_id,
+                    self.device_config.identifier,
+                    {"sessionKey": self._active_session_key},
+                )
+            except ConnectionError:
+                return  # disconnecting
+            except Exception:  # pylint: disable=broad-exception-caught
+                continue  # already logged; an unanswered check says nothing about the session
+            if revision != self._session_revision:
+                return
+            if session is None and missing:
+                break
+            missing = session is None
+
+        _LOG.info("[%s] Live TV session %s has ended", self.identifier, self._active_session_key)
+        # Fetches still running for this session must not bring it back.
+        self._session_revision += 1
+        self._session_notification = None
+        self._attributes[MediaPlayerAttrs.STATE] = MediaStates.OFF
+        self._set_idle_media()
+        self.push_update()
 
     def _get_plex_server(self) -> PlexApiServer | None:
         """Get a reference to the PMS (stateless HTTP connection)."""
@@ -614,6 +668,7 @@ class PlexServer(ExternalClientDevice):
 
             # Notify entities that state changed
             self.push_update()
+            self._start_live_watch(session)
 
         except Exception as ex:
             _LOG.error(

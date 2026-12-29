@@ -7,7 +7,7 @@ import unittest
 from dataclasses import asdict
 from io import BytesIO
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 from urllib.parse import parse_qs, urlparse
 from xml.etree.ElementTree import fromstring
 
@@ -27,6 +27,7 @@ from now_playing import (
     media_content_type,
     pick_session,
 )
+from placeholders import PLACEHOLDER_IDLE
 from plex import PlexServer
 from setup import PlexSetupFlow
 
@@ -57,6 +58,7 @@ def device(**kwargs):
     server._active_session_key = "new"
     server._session_revision = 1
     server._session_notification = None
+    server._live_watch_revision = None
     server._accept_work = True
     server._executor_futures = set()
     server._session = None
@@ -427,6 +429,64 @@ class AsyncTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(server._active_session_key, "5")
         self.assertEqual(server._attributes[Attrs.MEDIA_POSITION], 12)
         self.assertFalse(server._follows_session({"sessionKey": "4", "state": "stopped"}))
+
+    async def _watch(self, answers, session=None):
+        """Show a Live TV session, answer each check in turn, and return the device and check count."""
+        server = device()
+        server.event_loop = asyncio.get_running_loop()
+        live = session or SimpleNamespace(type="episode", title="Live", thumb="/live", live=True, players=[])
+        calls = []
+
+        def fetch(_identifier, payload=None):
+            calls.append(payload)
+            if len(calls) == 1:
+                return live
+            answer = answers[len(calls) - 2] if len(calls) - 2 < len(answers) else "end"
+            if answer == "error":
+                raise RuntimeError("no answer")
+            if answer == "end":
+                server._session_revision += 1  # something else started; ends the check
+            return live if answer in ("listed", "end") else None
+
+        server.get_session_by_client_id = fetch
+        server._refresh_track_labels = AsyncMock()
+        with patch("plex.LIVE_CHECK_SECONDS", 0), patch("plex.LIVE_RECHECK_SECONDS", 0):
+            await server._fetch_session_details({"sessionKey": "new"}, "client", 1)
+            self.assertEqual(server._attributes[Attrs.MEDIA_TITLE], live.title)
+            await asyncio.wait_for(asyncio.gather(*server._background_tasks), 5)
+        return server, calls
+
+    async def test_live_tv_stop_without_notification_clears_the_remote(self):
+        server, calls = await self._watch(["listed", "missing", "missing"])
+        self.assertEqual(server._attributes[Attrs.STATE], States.OFF)
+        self.assertEqual(server._attributes[Attrs.MEDIA_TITLE], "")
+        self.assertEqual(server._attributes[Attrs.MEDIA_IMAGE_URL], PLACEHOLDER_IDLE)
+        self.assertEqual(calls[1:], [{"sessionKey": "new"}] * 3)
+        self.assertEqual(server._session_revision, 2)
+
+    async def test_live_tv_survives_a_brief_gap_and_failed_checks(self):
+        server, _ = await self._watch(["missing", "listed", "error", "missing", "listed"])
+        self.assertEqual(server._attributes[Attrs.STATE], States.PLAYING)
+        self.assertEqual(server._attributes[Attrs.MEDIA_TITLE], "Live")
+
+    async def test_only_live_tv_is_checked_and_only_once(self):
+        film = SimpleNamespace(type="movie", title="Film", thumb="/film", live=False, players=[])
+        _, calls = await self._watch(["missing", "missing"], film)
+        self.assertEqual(len(calls), 1)
+        server = device()
+        server._create_task = Mock(side_effect=lambda coro: coro.close())
+        for _ in range(3):
+            server._start_live_watch(SimpleNamespace(live=True))
+        server._create_task.assert_called_once()
+
+    async def test_reconnecting_during_live_tv_starts_the_check(self):
+        server = device()
+        server._create_task = Mock(side_effect=lambda coro: coro.close())
+        server.event_loop = asyncio.get_running_loop()
+        live = SimpleNamespace(type="episode", title="Live", thumb="/live", live=True, sessionKey=49, players=[])
+        server.get_session_by_client_id = lambda *_args: live
+        await server._update_session_state()
+        self.assertEqual(server._live_watch_revision, server._session_revision)
 
     async def test_old_idle_timer_does_not_clear_newer_stop(self):
         server = device()
