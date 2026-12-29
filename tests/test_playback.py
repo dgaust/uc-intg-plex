@@ -127,7 +127,18 @@ def test_session_proxy_fallback_and_stale_endpoint_replacement(config, discovery
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize("media_id", [None, "", "root", "https://example.org", "-1", "0", "1.5", "１２", 42])
+@pytest.mark.parametrize(
+    "media_id",
+    [None, "", "root", "https://example.org", "-1", "0", "1.5", "１２", 42]
+    + [
+        "9" * 5000,
+        "/livetv/dvrs/18/channels/",
+        "/livetv/dvrs/18/channels/102/tune",
+        "/livetv/dvrs/18/channels/102?x=1",
+        "/livetv/dvrs/18/channels/102\n",
+        "/livetv/sessions/abc",
+    ],
+)
 def test_invalid_browse_id_is_rejected_before_network_work(config, media_id):
     async def scenario():
         device = make_device(config)
@@ -165,6 +176,33 @@ def test_playback_failures_are_reported_without_retrying(config, failure, expect
         try:
             assert await entity.command_handler(entity, Commands.PLAY_MEDIA, {"media_id": "42"}) == expected
             assert client.playMedia.call_count == (0 if failure is None else 1)
+        finally:
+            await device.disconnect()
+
+    asyncio.run(scenario())
+
+
+def test_picked_channel_is_sent_to_the_player_to_tune(config):
+    async def scenario():
+        device = make_device(config)
+        client = Mock(machineIdentifier="target")
+        device._plex.clients.return_value = [client]
+        device._plex.machineIdentifier = "server-id"
+        entity = PlexMediaPlayer(config, device)
+        path = "/livetv/dvrs/18/channels/a%2Fb%20c"
+        try:
+            pick = {"media_id": path, "media_type": "channel"}
+            assert await entity.command_handler(entity, Commands.PLAY_MEDIA, pick) == StatusCodes.OK
+            client.sendCommand.assert_called_once_with(
+                "playback/playMedia", key=path, type="video", machineIdentifier="server-id", offset=0
+            )
+            # The player tunes; nothing is looked up, queued or tuned from here.
+            device._plex.fetchItem.assert_not_called()
+            device._plex.createPlayQueue.assert_not_called()
+
+            client.sendCommand.side_effect = NotFound("404")
+            assert await entity.command_handler(entity, Commands.PLAY_MEDIA, pick) == StatusCodes.SERVER_ERROR
+            assert client.sendCommand.call_count == 2
         finally:
             await device.disconnect()
 

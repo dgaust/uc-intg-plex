@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## Unreleased
 
 ### Added
-- **Live TV** in media browsing: the channels of the server's DVR, with their logos and what is on now. Shown only when Live TV is set up. Channels are listed only and can't be started from the Remote yet.
+- **Live TV** in media browsing: the channels of the server's DVR, with their logos and what is on now. Shown only when Live TV is set up. Selecting a channel asks the Plex app on the TV to tune it; nothing happens if that app doesn't accept channels over remote control.
 
 ## v1.6.1
 

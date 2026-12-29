@@ -23,6 +23,7 @@ from ucapi_framework import create_entity_id
 from ucapi_framework.entities import MediaPlayerEntity
 
 import browser as plex_browser
+import live_tv
 from const import (
     CMD_MARK_UNWATCHED,
     CMD_MARK_WATCHED,
@@ -210,18 +211,19 @@ class PlexMediaPlayer(MediaPlayerEntity):
             _LOG.warning("play_media called without media_id")
             return StatusCodes.BAD_REQUEST
 
-        # Browse IDs are Plex library rating keys, never arbitrary URLs or commands.
-        if not isinstance(media_id, str) or not media_id.isascii() or not media_id.isdecimal():
+        # Browse IDs are Plex library rating keys or Live TV channel paths, never arbitrary
+        # URLs or commands.
+        if not isinstance(media_id, str) or not media_id.isascii():
             return StatusCodes.BAD_REQUEST
-        try:
-            rating_key = int(media_id)
-        except ValueError:
-            return StatusCodes.BAD_REQUEST
-        if rating_key <= 0:
+        is_channel = live_tv.is_channel_path(media_id)
+        if not is_channel and (not media_id.isdecimal() or len(media_id) > 19 or int(media_id) <= 0):
             return StatusCodes.BAD_REQUEST
 
         try:
-            await self._device.async_play_media(rating_key)
+            if is_channel:
+                await self._device.async_play_channel(media_id)
+            else:
+                await self._device.async_play_media(int(media_id))
             return StatusCodes.OK
         except Unsupported:
             return StatusCodes.NOT_IMPLEMENTED

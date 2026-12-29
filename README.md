@@ -57,7 +57,8 @@ idle, but must be open and accept Companion remote control. Initial setup still
 requires active playback to discover the client.
 
 If the server has Live TV set up, **Live TV** lists its channels with what is on
-now. Channels can't be started from the Remote yet.
+now. Selecting a channel asks the Plex app on the TV to tune it, which works only if that
+app accepts channels over remote control; otherwise nothing happens.
 
 For the modern Android TV app, Plex's 2027.0.0 Beta 1 notes announce restored
 remote control under **Settings > Advanced > Allow Remote Control**. Availability

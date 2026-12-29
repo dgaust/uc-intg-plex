@@ -82,9 +82,10 @@ class LiveTvTests(unittest.TestCase):
         self.assertIn("art.test", result.media.items[0].thumbnail)
         self.assertIsNone(result.media.items[1].thumbnail)
 
-    def test_channels_are_listed_but_cannot_be_picked(self):
+    def test_channels_can_be_picked_by_an_id_that_play_accepts(self):
         for item in self.browse().media.items:
-            self.assertEqual((item.can_play, item.can_browse), (False, False))
+            self.assertEqual((item.can_play, item.can_browse), (True, False))
+            self.assertTrue(live_tv.is_channel_path(item.media_id))
 
     def test_channel_id_is_its_escaped_path_on_the_server(self):
         self.assertEqual(

@@ -1,17 +1,19 @@
 """
 Plex Live TV: the server's DVR channels and what is on each of them now.
 
-Read-only. Listing channels never tunes one, so it neither takes a tuner nor interrupts
-anybody watching. The response shapes were taken from PMS 1.43.6.
+Listing channels never tunes one, so it neither takes a tuner nor interrupts anybody
+watching. Playing one is left to the player: see :func:`play`. The response shapes were taken from PMS 1.43.6.
 
 :license: Mozilla Public License Version 2.0, see LICENSE for more details.
 """
 
+import re
 import time
 from dataclasses import dataclass
 from typing import Any
 from urllib.parse import quote
 
+from plexapi.client import PlexClient
 from plexapi.server import PlexServer as PlexApiServer
 
 DVRS_PATH = "/livetv/dvrs"
@@ -20,6 +22,8 @@ GUIDE_TIMEOUT = 15
 DVR_TIMEOUT = 5
 # Plex's numbers for the kinds of programme a guide holds: movies and episodes.
 AIRING_TYPES = "1,4"
+
+_CHANNEL_PATH = re.compile(r"/livetv/dvrs/[0-9]+/channels/(?:[A-Za-z0-9_.~-]|%[0-9A-F]{2})+")
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,28 @@ class Channel:
     def label(self) -> str:
         """Number and name, as Plex's own guide shows them."""
         return f"{self.number} {self.title}".strip()
+
+
+def is_channel_path(media_id: str) -> bool:
+    """Whether a browse ID is a channel's path, and nothing but that."""
+    return _CHANNEL_PATH.fullmatch(media_id) is not None
+
+
+def play(client: PlexClient, plex: PlexApiServer, path: str) -> None:
+    """
+    Ask the player to tune a channel and play it.
+
+    The player tunes, not this integration: Plex ties the tuned stream to the playback
+    session that asked for it. A channel is not a library item, so there is no play queue.
+    Players that don't know this kind of key ignore the command or answer with an error.
+    """
+    client.sendCommand(
+        "playback/playMedia",
+        key=path,
+        type="video",
+        machineIdentifier=plex.machineIdentifier,
+        offset=0,
+    )
 
 
 def _container(plex: PlexApiServer, path: str, timeout: int, params: dict | None = None) -> dict[str, Any]:

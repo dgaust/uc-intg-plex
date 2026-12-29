@@ -7,7 +7,7 @@ Browse hierarchy:
   ROOT
   ├─ On Deck                          (media_type="on_deck")
   ├─ Live TV (if set up)              (media_type="live_tv")
-  │   └─ Channel                      (media_type="channel",        media_id=<channel path>, listed only)
+  │   └─ Channel                      (media_type="channel",        media_id=<channel path>, can_play=True)
   ├─ Discover                         (media_type="hubs",           media_id="/hubs")
   ├─ Up Next (while playing)          (media_type="hubs",           media_id=<postplay path>)
   │   └─ Hub (a row of items)         (media_type="hub",            media_id=<path>#<hub id>)
@@ -971,8 +971,8 @@ def _browse_live_tv(server: "PlexServer", plex: PlexApiServer, page: int, limit:
     """
     List the DVR's channels with what is on now.
 
-    Channels can't be picked yet: a channel has no library key, and the player has to tune
-    it itself, which needs support in the Plex app on the TV.
+    A channel has no library key, so its ID is its path on the server. Picking one works
+    only if the Plex app on the TV can tune a channel it is sent.
     """
     all_channels: list[live_tv.Channel] = []
     programmes: dict[tuple[str, str], str] = {}
@@ -991,6 +991,7 @@ def _browse_live_tv(server: "PlexServer", plex: PlexApiServer, page: int, limit:
             subtitle=(programmes.get((channel.dvr, channel.id)) or "")[:MAX_TEXT] or None,
             media_class=MediaClass.CHANNEL,
             media_type=MediaContentType.CHANNEL,
+            can_play=True,
             thumbnail=_thumb_url(server, channel.thumb),
         )
         for channel in all_channels[start : start + limit]

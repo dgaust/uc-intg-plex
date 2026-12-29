@@ -28,6 +28,7 @@ from ucapi_framework import (
     ExternalClientDevice,
 )
 
+import live_tv
 from connection import connect_resource, server_url
 from const import PlexConfig
 from now_playing import (
@@ -795,6 +796,14 @@ class PlexServer(ExternalClientDevice):
                 client.playMedia(item, offset=0)
 
         await self.run_blocking(play)
+
+    async def async_play_channel(self, path: str) -> None:
+        """Ask the player to tune and play a Live TV channel."""
+        client = await self.resolve_client(refresh=True)
+        plex = self._plex
+        if client is None or plex is None:
+            raise ConnectionError("No Companion player available; open Plex and enable remote control")
+        await self.run_blocking(lambda: live_tv.play(client, plex, path))
 
     # ─────────────────────────────────────────────────────────────────
     # Properties
