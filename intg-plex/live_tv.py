@@ -69,6 +69,14 @@ def play(client: PlexClient, plex: PlexApiServer, path: str) -> None:
     )
 
 
+@dataclass(frozen=True)
+class Programme:
+    """What a channel is showing. ``show`` is set only when ``title`` names an episode of it."""
+
+    title: str
+    show: str | None = None
+
+
 def _container(plex: PlexApiServer, path: str, timeout: int, params: dict | None = None) -> dict[str, Any]:
     """GET a Live TV page as JSON. The token travels in the headers, so errors can't log it."""
     response = plex._session.get(
@@ -102,7 +110,7 @@ def channels(plex: PlexApiServer, dvr: dict[str, Any]) -> list[Channel]:
     ]
 
 
-def on_now(plex: PlexApiServer, dvr: dict[str, Any], now: float | None = None) -> dict[str, str]:
+def on_now(plex: PlexApiServer, dvr: dict[str, Any], now: float | None = None) -> dict[str, Programme]:
     """What is on each channel now, by channel id."""
     at = int(time.time() if now is None else now)
     grid = _container(
@@ -111,18 +119,19 @@ def on_now(plex: PlexApiServer, dvr: dict[str, Any], now: float | None = None) -
         GUIDE_TIMEOUT,
         {"type": AIRING_TYPES, "beginsAt<": at, "endsAt>": at},
     )
-    programmes: dict[str, str] = {}
+    programmes: dict[str, Programme] = {}
     for item in grid.get("Metadata") or []:
         # A programme can air more than once; only the airing under way counts.
         for airing in item.get("Media") or []:
             channel = airing.get("channelIdentifier")
             if channel and int(airing.get("beginsAt") or 0) <= at < int(airing.get("endsAt") or 0):
-                programmes[str(channel)] = _programme_title(item)
+                programmes[str(channel)] = _programme(item)
     return programmes
 
 
-def _programme_title(item: dict[str, Any]) -> str:
+def _programme(item: dict[str, Any]) -> Programme:
     show, title = item.get("grandparentTitle"), item.get("title") or ""
     if show and title and show != title:
-        return f"{show} - {title}"
-    return show or title
+        return Programme(title, show)
+    # A movie, or a show whose episode the guide doesn't name (news, sport).
+    return Programme(show or title)

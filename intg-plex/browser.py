@@ -975,24 +975,30 @@ def _browse_live_tv(server: "PlexServer", plex: PlexApiServer, page: int, limit:
     only if the Plex app on the TV can tune a channel it is sent.
     """
     all_channels: list[live_tv.Channel] = []
-    programmes: dict[tuple[str, str], str] = {}
+    programmes: dict[tuple[str, str], live_tv.Programme] = {}
     for dvr in live_tv.dvrs(plex):
         all_channels.extend(live_tv.channels(plex, dvr))
         try:
-            programmes.update({(str(dvr["key"]), key): title for key, title in live_tv.on_now(plex, dvr).items()})
+            programmes.update(
+                {(str(dvr["key"]), key): programme for key, programme in live_tv.on_now(plex, dvr).items()}
+            )
         except Exception as ex:
             _LOG.warning("Live TV guide unavailable, listing channels without programmes: %s", ex)
 
     start = (page - 1) * limit
     children = []
     for channel in all_channels[start : start + limit]:
-        # The title is the larger line on the Remote: the programme, or the channel without one.
+        # The title is the larger line on the Remote. A series shows its episode over the
+        # show's name, anything else its own name over the channel's.
         programme = programmes.get((channel.dvr, channel.id))
+        title, subtitle = channel.label, None
+        if programme and programme.title:
+            title, subtitle = programme.title, programme.show or channel.label
         children.append(
             _make_item(
                 channel.path,
-                (programme or channel.label)[:MAX_TEXT],
-                subtitle=channel.label[:MAX_TEXT] if programme else None,
+                title[:MAX_TEXT],
+                subtitle=subtitle[:MAX_TEXT] if subtitle else None,
                 media_class=MediaClass.CHANNEL,
                 media_type=MediaContentType.CHANNEL,
                 can_play=True,

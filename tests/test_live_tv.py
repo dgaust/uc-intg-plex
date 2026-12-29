@@ -32,7 +32,7 @@ PAGES = {
     f"/{EPG}/grid": {
         "Metadata": [
             {
-                "title": "Episode 4",
+                "title": "The Last Dig",
                 "grandparentTitle": "Detectorists",
                 # The same programme again later: only the airing under way counts.
                 "Media": [airing("C2.146.test", 900, 1100), airing("news", 1100, 1200)],
@@ -69,18 +69,25 @@ class LiveTvTests(unittest.TestCase):
         self.plex.library = SimpleNamespace(sections=lambda: [])
         return [item.title for item in browser._browse_root(self.server, self.plex).media.items]
 
-    def test_programme_is_the_title_with_the_channel_under_it(self):
+    def test_series_show_episode_over_show_and_movies_name_over_channel(self):
         result = self.browse()
         self.assertEqual(
             [(i.title, i.subtitle, i.media_type) for i in result.media.items],
             [
-                ("Detectorists - Episode 4", "2 Brit Com", "channel"),
+                ("The Last Dig", "Detectorists", "channel"),
                 ("Film", "102 Seven", "channel"),
                 ("112 News", None, "channel"),
             ],
         )
         self.assertIn("art.test", result.media.items[0].thumbnail)
         self.assertIsNone(result.media.items[1].thumbnail)
+
+    def test_show_without_an_episode_name_keeps_the_channel(self):
+        for title in ("ABC News", "", None):
+            item = {"title": title, "grandparentTitle": "ABC News", "Media": [airing("news", 900, 1100)]}
+            self.pages[f"/{EPG}/grid"] = {"Metadata": [item]}
+            last = self.browse().media.items[2]
+            self.assertEqual((last.title, last.subtitle), ("ABC News", "112 News"))
 
     def test_channels_can_be_picked_by_an_id_that_play_accepts(self):
         for item in self.browse().media.items:
