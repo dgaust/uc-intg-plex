@@ -11,7 +11,7 @@ import time
 from asyncio import AbstractEventLoop
 from collections.abc import Callable, Coroutine
 from datetime import UTC, datetime
-from typing import Any, TypeVar
+from typing import Any, TypeVar, cast
 
 import aiohttp
 import requests
@@ -905,9 +905,11 @@ class PlexServer(ExternalClientDevice):
         if not session_parts:
             return None
         session_part = session_parts[0]
-        key = (session.ratingKey, session_part.id)
+        # PlexSession is a mixin; ratingKey comes from the media class it's combined with.
+        rating_key = cast(Any, session).ratingKey
+        key = (rating_key, session_part.id)
         if self._track_cache is None or self._track_cache[:2] != key:
-            item = self._plex.fetchItem(int(session.ratingKey))
+            item = self._plex.fetchItem(int(rating_key))
             parts = [p for m in item.media for p in m.parts]
             part = next((p for p in parts if p.id == session_part.id), parts[0] if parts else None)
             by_type: dict[int, list] = {}
@@ -1021,7 +1023,7 @@ class PlexServer(ExternalClientDevice):
             session = self.get_session_by_client_id(self.device_config.identifier)
             if session is None or getattr(session, "live", False) or not self._plex:
                 return False
-            item = self._plex.fetchItem(int(session.ratingKey))
+            item = self._plex.fetchItem(int(cast(Any, session).ratingKey))
             if watched:
                 item.markPlayed()
             else:
