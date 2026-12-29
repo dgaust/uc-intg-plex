@@ -28,6 +28,11 @@ do
     # Normalize: strip leading 'v' from tag
     normalized_tag="${tag_name#v}"
 
+    # Fork releases add -dgN to the version (see .github/workflows/deploy-fork.yml)
+    if [[ "$normalized_tag" =~ ^(.+)-dg[0-9]+$ ]]; then
+      normalized_tag="${BASH_REMATCH[1]}"
+    fi
+
     # Check that tag matches version
     if [[ "$normalized_tag" != "$driver_version" ]]; then
       echo "❌ Tag ($tag_name) does not match version ($driver_version) in driver.json/pyproject.toml."
