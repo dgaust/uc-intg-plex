@@ -6,12 +6,13 @@ Sensor entities: the subtitle and audio track playing on a Plex player.
 
 import logging
 
-from const import PlexConfig
-from plex import PlexServer
 from ucapi import sensor
 from ucapi.entity import EntityTypes
 from ucapi_framework import create_entity_id
 from ucapi_framework.entities import SensorEntity
+
+from const import PlexConfig
+from plex import PlexServer
 
 _LOG = logging.getLogger(__name__)
 

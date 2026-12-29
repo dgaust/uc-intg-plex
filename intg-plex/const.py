@@ -1,6 +1,7 @@
 """Constants used for Plex integration."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from typing import Any
 
 from ucapi.media_player import Commands, Features, MediaContentType
 from ucapi.ui import Buttons, DeviceButtonMapping, UiPage
@@ -14,8 +15,8 @@ class PlexConfig:
     name: str
     address: str
     username: str
-    password: str
-    auth_token: str
+    password: str = field(repr=False)
+    auth_token: str = field(repr=False)
     server_name: str
     port: str
     tv_selection: str
@@ -23,6 +24,8 @@ class PlexConfig:
     page_size: int = 20
     sort_order: str = "titleSort:asc"
     show_placeholders: bool = True
+    require_secure: bool = False
+    myplex_token: str = field(default="", repr=False)
 
 
 PLEX_MEDIA_TYPES = {
@@ -81,15 +84,15 @@ CMD_SUBTITLES_OFF = "SUBTITLES_OFF"
 CMD_MARK_WATCHED = "MARK_WATCHED"
 CMD_MARK_UNWATCHED = "MARK_UNWATCHED"
 
-PLEX_SIMPLE_COMMANDS = {
+PLEX_SIMPLE_COMMANDS: dict[str, str] = {
     CMD_SUBTITLES_OFF: "Subtitles off",
     CMD_MARK_WATCHED: "Mark watched",
     CMD_MARK_UNWATCHED: "Mark unwatched",
 }
 
-PLEX_ACTIONS_KEYMAP = {}
+PLEX_ACTIONS_KEYMAP: dict[str, str] = {}
 
-PLEX_REMOTE_BUTTONS_MAPPING: list[DeviceButtonMapping] = [  # type: ignore[assignment]
+PLEX_REMOTE_BUTTONS_MAPPING: list[DeviceButtonMapping | dict[str, Any]] = [
     {"button": Buttons.BACK, "short_press": {"cmd_id": Commands.BACK}},
     {"button": Buttons.HOME, "short_press": {"cmd_id": Commands.HOME}},
     {"button": Buttons.CHANNEL_DOWN, "short_press": {"cmd_id": Commands.CHANNEL_DOWN}},
@@ -103,7 +106,7 @@ PLEX_REMOTE_BUTTONS_MAPPING: list[DeviceButtonMapping] = [  # type: ignore[assig
     {"button": Buttons.PREV, "short_press": {"cmd_id": Commands.PREVIOUS}},
     {"button": Buttons.NEXT, "short_press": {"cmd_id": Commands.NEXT}},
     {"button": Buttons.MUTE, "short_press": {"cmd_id": Commands.MUTE}},
-]  # ty:ignore[invalid-assignment]
+]
 
 PLEX_REMOTE_SIMPLE_COMMANDS = [
     Commands.MUTE,
@@ -122,7 +125,7 @@ PLEX_REMOTE_SIMPLE_COMMANDS = [
     CMD_MARK_UNWATCHED,
 ]
 
-PLEX_REMOTE_UI_PAGES: list[UiPage] = [  # type: ignore[assignment]
+PLEX_REMOTE_UI_PAGES: list[UiPage | dict[str, Any]] = [
     {
         "page_id": "Plex commands",
         "name": "Plex commands",
@@ -167,10 +170,12 @@ PLEX_REMOTE_UI_PAGES: list[UiPage] = [  # type: ignore[assignment]
             },
         ],
     },
-]  # ty:ignore[invalid-assignment]
+]
 
 
-def key_update_helper(input_attributes, key: str, value: str | None, attributes):
+def key_update_helper(
+    input_attributes: dict[str, Any], key: str, value: str | None, attributes: dict[str, Any]
+) -> dict[str, Any]:
     """Return modified attributes only."""
     if value is None:
         return attributes

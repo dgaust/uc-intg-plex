@@ -36,9 +36,10 @@ Browse hierarchy:
 """
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from plexapi.library import Hub, LibrarySection, MovieSection, MusicSection, ShowSection
+from plexapi.server import PlexServer as PlexApiServer
 from ucapi import (
     BrowseMediaItem,
     BrowseOptions,
@@ -71,9 +72,7 @@ HUB_SEPARATOR = "#"
 UNPLAYABLE_HUB_TYPES = ("photo", "clip")
 
 
-def _pagination(
-    items_returned: int, total: int | None, page: int, _limit: int
-) -> Pagination:
+def _pagination(items_returned: int, total: int | None, page: int, _limit: int) -> Pagination:
     """Build the pagination block for a browse response."""
     return Pagination(limit=items_returned, page=page, count=total)
 
@@ -85,12 +84,12 @@ def _thumb_url(server: "PlexServer", path: str | None) -> str | None:
     return server.build_image_url(path, 480)
 
 
-def _episode_thumb(server: "PlexServer", item) -> str | None:
+def _episode_thumb(server: "PlexServer", item: Any) -> str | None:
     """Return the correct thumbnail for an episode, respecting tv_selection config."""
     return _item_thumb(server, item)
 
 
-def _item_thumb(server: "PlexServer", item) -> str | None:
+def _item_thumb(server: "PlexServer", item: Any) -> str | None:
     """Use the same artwork preferences for browse/search and now playing."""
     return _thumb_url(server, server.get_artwork_url(item))
 
@@ -146,23 +145,20 @@ async def browse(server: "PlexServer", options: BrowseOptions) -> BrowseResults:
     media_type: str | None = options.media_type
     paging = options.paging
     limit: int = int(
-        (paging.limit if paging and paging.limit else None)
-        or server.device_config.page_size
-        or DEFAULT_PAGE_SIZE
+        (paging.limit if paging and paging.limit else None) or server.device_config.page_size or DEFAULT_PAGE_SIZE
     )
     page: int = int((paging.page if paging and paging.page else None) or 1)
 
-    plex = server._plex  # pylint: disable=protected-access
+    plex = server._plex
     if plex is None:
         _LOG.warning("browse_media called but Plex server is not connected")
         return _empty_response()
 
     try:
-        return await server.event_loop.run_in_executor(
-            None,
+        return await server.run_blocking(
             lambda: _browse_sync(server, plex, media_id, media_type, page, limit),
         )
-    except Exception as ex:  # pylint: disable=broad-exception-caught
+    except Exception as ex:
         _LOG.error(
             "Error browsing media (media_id=%s media_type=%s): %s",
             media_id,
@@ -186,27 +182,22 @@ async def search(server: "PlexServer", options: SearchOptions) -> SearchResults:
     media_type: str | None = options.media_type
     paging = options.paging
     limit: int = int(
-        (paging.limit if paging and paging.limit else None)
-        or server.device_config.page_size
-        or DEFAULT_PAGE_SIZE
+        (paging.limit if paging and paging.limit else None) or server.device_config.page_size or DEFAULT_PAGE_SIZE
     )
     page: int = int((paging.page if paging and paging.page else None) or 1)
 
     if not query:
         return SearchResults(media=[], pagination=Pagination(limit=0, page=1, count=0))
 
-    plex = server._plex  # pylint: disable=protected-access
+    plex = server._plex
     if plex is None:
         return SearchResults(media=[], pagination=Pagination(limit=0, page=1, count=0))
 
     try:
-        return await server.event_loop.run_in_executor(
-            None,
-            lambda: _search_sync(
-                server, plex, query, media_id, media_type, page, limit
-            ),
+        return await server.run_blocking(
+            lambda: _search_sync(server, plex, query, media_id, media_type, page, limit),
         )
-    except Exception as ex:  # pylint: disable=broad-exception-caught
+    except Exception as ex:
         _LOG.error("Error searching media (query=%s): %s", query, ex, exc_info=True)
         return SearchResults(media=[], pagination=Pagination(limit=0, page=1, count=0))
 
@@ -218,14 +209,14 @@ async def search(server: "PlexServer", options: SearchOptions) -> SearchResults:
 
 def _empty_response() -> BrowseResults:
     return BrowseResults(
-        media=_make_item(
-            "root", "Plex", media_class=MediaClass.DIRECTORY, can_browse=True
-        ),
+        media=_make_item("root", "Plex", media_class=MediaClass.DIRECTORY, can_browse=True),
         pagination=Pagination(limit=0, page=1, count=None),
     )
 
 
-def _browse_sync(server, plex, media_id, media_type, page, limit) -> BrowseResults:
+def _browse_sync(
+    server: "PlexServer", plex: PlexApiServer, media_id: str | None, media_type: str | None, page: int, limit: int
+) -> BrowseResults:
     """Synchronous browse logic (runs in thread pool)."""
 
     sort = server.device_config.sort_order or "titleSort:asc"
@@ -296,13 +287,11 @@ def _browse_sync(server, plex, media_id, media_type, page, limit) -> BrowseResul
     if media_type == "album":
         return _browse_tracks(server, plex, media_id)
 
-    _LOG.warning(
-        "Unknown media_type for browse: %s (media_id=%s)", media_type, media_id
-    )
+    _LOG.warning("Unknown media_type for browse: %s (media_id=%s)", media_type, media_id)
     return _browse_root(server, plex)
 
 
-def _browse_on_deck(server, plex, page: int, limit: int) -> BrowseResults:
+def _browse_on_deck(server: "PlexServer", plex: PlexApiServer, page: int, limit: int) -> BrowseResults:
     """Return all On Deck items (in-progress content) across all libraries."""
     all_items = plex.continueWatching()
     start = (page - 1) * limit
@@ -315,9 +304,7 @@ def _browse_on_deck(server, plex, page: int, limit: int) -> BrowseResults:
             show_title = getattr(item, "grandparentTitle", None)
             season_num = getattr(item, "parentIndex", None)
             ep_num = getattr(item, "index", None)
-            subtitle = (
-                f"S{season_num:02d}E{ep_num:02d}" if season_num and ep_num else None
-            )
+            subtitle = f"S{season_num:02d}E{ep_num:02d}" if season_num and ep_num else None
             children.append(
                 _make_item(
                     str(item.ratingKey),
@@ -328,9 +315,7 @@ def _browse_on_deck(server, plex, page: int, limit: int) -> BrowseResults:
                     media_type=MediaContentType.EPISODE,
                     can_play=True,
                     thumbnail=_episode_thumb(server, item),
-                    duration=int(item.duration / 1000)
-                    if getattr(item, "duration", None)
-                    else None,
+                    duration=int(item.duration / 1000) if getattr(item, "duration", None) else None,
                 )
             )
         elif item_type == "movie":
@@ -343,9 +328,7 @@ def _browse_on_deck(server, plex, page: int, limit: int) -> BrowseResults:
                     media_type=MediaContentType.MOVIE,
                     can_play=True,
                     thumbnail=_item_thumb(server, item),
-                    duration=int(item.duration / 1000)
-                    if getattr(item, "duration", None)
-                    else None,
+                    duration=int(item.duration / 1000) if getattr(item, "duration", None) else None,
                 )
             )
         else:
@@ -374,7 +357,7 @@ def _browse_on_deck(server, plex, page: int, limit: int) -> BrowseResults:
     )
 
 
-def _browse_root(server, plex) -> BrowseResults:
+def _browse_root(server: "PlexServer", plex: PlexApiServer) -> BrowseResults:
     """Return top-level library sections."""
     sections = plex.library.sections()
     children: list[BrowseMediaItem] = [
@@ -445,7 +428,7 @@ def _browse_root(server, plex) -> BrowseResults:
     )
 
 
-def _browse_library(server, plex, section_key: str, media_type: str) -> BrowseResults:
+def _browse_library(server: "PlexServer", plex: PlexApiServer, section_key: str, media_type: str) -> BrowseResults:
     """Return sub-categories for a library section (All Items / Recently Added)."""
     section = plex.library.sectionByID(int(section_key))
 
@@ -525,7 +508,7 @@ def _browse_library(server, plex, section_key: str, media_type: str) -> BrowseRe
 
 
 def _browse_movies(
-    server, plex, section_key: str, sort: str, page: int, limit: int
+    server: "PlexServer", plex: PlexApiServer, section_key: str, sort: str, page: int, limit: int
 ) -> BrowseResults:
     section: MovieSection = plex.library.sectionByID(int(section_key))
     start = (page - 1) * limit
@@ -547,9 +530,7 @@ def _browse_movies(
             media_type=MediaContentType.MOVIE,
             can_play=True,
             thumbnail=_item_thumb(server, m),
-            duration=int(getattr(m, "duration", 0) / 1000)
-            if getattr(m, "duration", None)
-            else None,
+            duration=int(getattr(m, "duration", 0) / 1000) if getattr(m, "duration", None) else None,
         )
         for m in movies
     ]
@@ -567,7 +548,7 @@ def _browse_movies(
 
 
 def _browse_movies_recent(
-    server, plex, section_key: str, page: int, limit: int
+    server: "PlexServer", plex: PlexApiServer, section_key: str, page: int, limit: int
 ) -> BrowseResults:
     section: MovieSection = plex.library.sectionByID(int(section_key))
     all_recent = section.recentlyAdded(maxresults=100, libtype="movie")
@@ -583,9 +564,7 @@ def _browse_movies_recent(
             media_type=MediaContentType.MOVIE,
             can_play=True,
             thumbnail=_thumb_url(server, getattr(m, "thumb", None)),
-            duration=int(getattr(m, "duration", 0) / 1000)
-            if getattr(m, "duration", None)
-            else None,
+            duration=int(getattr(m, "duration", 0) / 1000) if getattr(m, "duration", None) else None,
         )
         for m in movies
     ]
@@ -603,7 +582,7 @@ def _browse_movies_recent(
 
 
 def _browse_shows(
-    server, plex, section_key: str, sort: str, page: int, limit: int
+    server: "PlexServer", plex: PlexApiServer, section_key: str, sort: str, page: int, limit: int
 ) -> BrowseResults:
     section: ShowSection = plex.library.sectionByID(int(section_key))
     start = (page - 1) * limit
@@ -641,7 +620,7 @@ def _browse_shows(
 
 
 def _browse_shows_recent(
-    server, plex, section_key: str, page: int, limit: int
+    server: "PlexServer", plex: PlexApiServer, section_key: str, page: int, limit: int
 ) -> BrowseResults:
     section: ShowSection = plex.library.sectionByID(int(section_key))
     all_recent = section.recentlyAdded(maxresults=100, libtype="episode")
@@ -681,7 +660,7 @@ def _browse_shows_recent(
     )
 
 
-def _browse_seasons(server, plex, show_rating_key: str) -> BrowseResults:
+def _browse_seasons(server: "PlexServer", plex: PlexApiServer, show_rating_key: str) -> BrowseResults:
     show = plex.fetchItem(int(show_rating_key))
     seasons = show.seasons()
 
@@ -719,7 +698,7 @@ def _browse_seasons(server, plex, show_rating_key: str) -> BrowseResults:
     )
 
 
-def _browse_episodes(server, plex, season_rating_key: str) -> BrowseResults:
+def _browse_episodes(server: "PlexServer", plex: PlexApiServer, season_rating_key: str) -> BrowseResults:
     season = plex.fetchItem(int(season_rating_key))
     episodes = season.episodes()
 
@@ -732,9 +711,7 @@ def _browse_episodes(server, plex, season_rating_key: str) -> BrowseResults:
             media_type=MediaContentType.EPISODE,
             can_play=True,
             thumbnail=_episode_thumb(server, ep),
-            duration=int(getattr(ep, "duration", 0) / 1000)
-            if getattr(ep, "duration", None)
-            else None,
+            duration=int(getattr(ep, "duration", 0) / 1000) if getattr(ep, "duration", None) else None,
         )
         for ep in episodes
     ]
@@ -753,7 +730,7 @@ def _browse_episodes(server, plex, season_rating_key: str) -> BrowseResults:
 
 
 def _browse_artists(
-    server, plex, section_key: str, sort: str, page: int, limit: int
+    server: "PlexServer", plex: PlexApiServer, section_key: str, sort: str, page: int, limit: int
 ) -> BrowseResults:
     section: MusicSection = plex.library.sectionByID(int(section_key))
     start = (page - 1) * limit
@@ -791,7 +768,7 @@ def _browse_artists(
 
 
 def _browse_music_recent(
-    server, plex, section_key: str, page: int, limit: int
+    server: "PlexServer", plex: PlexApiServer, section_key: str, page: int, limit: int
 ) -> BrowseResults:
     section: MusicSection = plex.library.sectionByID(int(section_key))
     all_recent = section.recentlyAdded(maxresults=100, libtype="album")
@@ -823,7 +800,7 @@ def _browse_music_recent(
     )
 
 
-def _browse_albums(server, plex, artist_rating_key: str) -> BrowseResults:
+def _browse_albums(server: "PlexServer", plex: PlexApiServer, artist_rating_key: str) -> BrowseResults:
     artist = plex.fetchItem(int(artist_rating_key))
     albums = artist.albums()
 
@@ -852,7 +829,7 @@ def _browse_albums(server, plex, artist_rating_key: str) -> BrowseResults:
     )
 
 
-def _browse_tracks(server, plex, album_rating_key: str) -> BrowseResults:
+def _browse_tracks(server: "PlexServer", plex: PlexApiServer, album_rating_key: str) -> BrowseResults:
     album = plex.fetchItem(int(album_rating_key))
     tracks = album.tracks()
 
@@ -866,12 +843,8 @@ def _browse_tracks(server, plex, album_rating_key: str) -> BrowseResults:
             can_play=True,
             artist=getattr(t, "grandparentTitle", None),
             album=getattr(t, "parentTitle", None),
-            duration=int(getattr(t, "duration", 0) / 1000)
-            if getattr(t, "duration", None)
-            else None,
-            thumbnail=_thumb_url(
-                server, getattr(t, "thumb", None) or getattr(album, "thumb", None)
-            ),
+            duration=int(getattr(t, "duration", 0) / 1000) if getattr(t, "duration", None) else None,
+            thumbnail=_thumb_url(server, getattr(t, "thumb", None) or getattr(album, "thumb", None)),
         )
         for t in tracks
     ]
@@ -907,11 +880,7 @@ def _browse_hubs(plex, path: str) -> BrowseResults:
     have no key of their own. Empty rows are left out, and so are rows of photos or
     extras (trailers and the like), which can't be played from here.
     """
-    hubs = [
-        hub
-        for hub in plex.fetchItems(path, cls=Hub)
-        if hub.size and hub.type not in UNPLAYABLE_HUB_TYPES
-    ]
+    hubs = [hub for hub in plex.fetchItems(path, cls=Hub) if hub.size and hub.type not in UNPLAYABLE_HUB_TYPES]
     children = [
         _make_item(
             f"{path}{HUB_SEPARATOR}{hub.hubIdentifier}",
@@ -956,28 +925,39 @@ def _browse_hub(server, plex, media_id: str, page: int, limit: int) -> BrowseRes
 
 def _browse_playlists(server, plex, page: int, limit: int) -> BrowseResults:
     return _item_list(
-        server, "playlists", "Playlists", plex.playlists(), page, limit,
+        server,
+        "playlists",
+        "Playlists",
+        plex.playlists(),
+        page,
+        limit,
         media_type="playlists",
     )
 
 
-def _browse_collections(
-    server, plex, section_key: str, page: int, limit: int
-) -> BrowseResults:
+def _browse_collections(server, plex, section_key: str, page: int, limit: int) -> BrowseResults:
     section: LibrarySection = plex.library.sectionByID(int(section_key))
     return _item_list(
-        server, section_key, "Collections", section.collections(), page, limit,
+        server,
+        section_key,
+        "Collections",
+        section.collections(),
+        page,
+        limit,
         media_type="collections",
     )
 
 
-def _browse_container(
-    server, plex, rating_key: str, page: int, limit: int
-) -> BrowseResults:
+def _browse_container(server, plex, rating_key: str, page: int, limit: int) -> BrowseResults:
     """List what's in a playlist or a collection."""
     container = plex.fetchItem(int(rating_key))
     return _item_list(
-        server, rating_key, container.title, container.items(), page, limit,
+        server,
+        rating_key,
+        container.title,
+        container.items(),
+        page,
+        limit,
         media_type=getattr(container, "type", None),
         thumbnail=_thumb_url(server, getattr(container, "thumb", None)),
     )
@@ -1018,8 +998,8 @@ def _item_list(
 
 
 def _search_sync(
-    server,
-    plex,
+    server: "PlexServer",
+    plex: PlexApiServer,
     query: str,
     media_id: str | None,
     _media_type: str | None,
@@ -1034,7 +1014,7 @@ def _search_sync(
         try:
             section: LibrarySection = plex.library.sectionByID(int(media_id))
             raw = section.search(title=query, maxresults=200)
-        except Exception:  # pylint: disable=broad-exception-caught
+        except Exception:
             raw = plex.library.search(title=query, maxresults=200)
     else:
         raw = plex.library.search(title=query, maxresults=200)
@@ -1052,7 +1032,7 @@ def _search_sync(
     )
 
 
-def _media_item(server, item) -> BrowseMediaItem:
+def _media_item(server: "PlexServer", item: Any) -> BrowseMediaItem:
     """Build a browse entry for any Plex item, from its own type."""
     media_class, item_media_type, can_play, can_browse = _classify_item(item)
     return _make_item(
@@ -1064,18 +1044,13 @@ def _media_item(server, item) -> BrowseMediaItem:
         can_play=can_play,
         can_browse=can_browse,
         thumbnail=_item_thumb(server, item),
-        artist=getattr(item, "grandparentTitle", None)
-        or getattr(item, "parentTitle", None),
-        album=getattr(item, "parentTitle", None)
-        if item_media_type == "track"
-        else None,
-        duration=int(getattr(item, "duration", 0) / 1000)
-        if getattr(item, "duration", None)
-        else None,
+        artist=getattr(item, "grandparentTitle", None) or getattr(item, "parentTitle", None),
+        album=getattr(item, "parentTitle", None) if item_media_type == "track" else None,
+        duration=int(getattr(item, "duration", 0) / 1000) if getattr(item, "duration", None) else None,
     )
 
 
-def _classify_item(item) -> tuple[str, str, bool, bool]:
+def _classify_item(item: Any) -> tuple[str, str, bool, bool]:
     """Return (media_class, media_type, can_play, can_browse) for a plexapi item."""
     t = getattr(item, "type", "")
     match t:
@@ -1102,7 +1077,7 @@ def _classify_item(item) -> tuple[str, str, bool, bool]:
             return "directory", t or "directory", False, False
 
 
-def _search_subtitle(item, media_type: str) -> str | None:
+def _search_subtitle(item: Any, media_type: str) -> str | None:
     """Return a contextual subtitle string for a search result item."""
     match media_type:
         case "movie":

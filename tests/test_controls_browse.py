@@ -5,10 +5,10 @@ import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+from plexapi.library import Hub
 from test_now_playing import device  # also puts intg-plex on the import path
 
 import browser
-from plexapi.library import Hub
 
 
 def stream(stream_id, stream_type):
@@ -115,9 +115,7 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
 
 
 def hub(identifier, title, items, hub_type="movie"):
-    return SimpleNamespace(
-        hubIdentifier=identifier, title=title, size=len(items), type=hub_type, items=lambda: items
-    )
+    return SimpleNamespace(hubIdentifier=identifier, title=title, size=len(items), type=hub_type, items=lambda: items)
 
 
 def movie(key, title="Film"):
@@ -168,17 +166,19 @@ class BrowseTests(unittest.TestCase):
         collection = SimpleNamespace(type="collection", ratingKey=8, title="Saga", thumb="/c", childCount=4)
         plex = SimpleNamespace(
             playlists=lambda: [playlist],
-            library=SimpleNamespace(
-                sectionByID=lambda _key: SimpleNamespace(collections=lambda: [collection])
-            ),
+            library=SimpleNamespace(sectionByID=lambda _key: SimpleNamespace(collections=lambda: [collection])),
             fetchItem=lambda _key: SimpleNamespace(
                 title="Saga", type="collection", thumb=None, items=lambda: [movie(1)]
             ),
         )
         item = browser._browse_playlists(self.server, plex, 1, 20).media.items[0]
-        self.assertEqual((item.media_type, item.can_play, item.can_browse, item.subtitle), ("playlist", True, True, "3 items"))
+        self.assertEqual(
+            (item.media_type, item.can_play, item.can_browse, item.subtitle), ("playlist", True, True, "3 items")
+        )
         item = browser._browse_collections(self.server, plex, "1", 1, 20).media.items[0]
-        self.assertEqual((item.media_type, item.can_play, item.can_browse, item.subtitle), ("collection", False, True, "4 items"))
+        self.assertEqual(
+            (item.media_type, item.can_play, item.can_browse, item.subtitle), ("collection", False, True, "4 items")
+        )
         result = browser._browse_container(self.server, plex, "8", 1, 20)
         self.assertEqual((result.media.title, result.media.items[0].media_type), ("Saga", "movie"))
 
@@ -205,8 +205,12 @@ class LiveArtworkTests(unittest.TestCase):
 
         def airing(title):
             return SimpleNamespace(
-                type="movie", live=True, title=title, guid=f"tv.plex.xmltv://movie/{title}",
-                thumb="/library/metadata/72088/thumb/1", art=None,
+                type="movie",
+                live=True,
+                title=title,
+                guid=f"tv.plex.xmltv://movie/{title}",
+                thumb="/library/metadata/72088/thumb/1",
+                art=None,
             )
 
         first = server.get_artwork_url(airing("BASEketball"))
